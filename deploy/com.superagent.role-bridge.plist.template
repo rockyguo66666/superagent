@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+ "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.superagent.role-bridge</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@@PYTHON_BIN@@</string>
+    <string>@@REPO_DIR@@/bridge/role_a2a.py</string>
+    <string>--port</string><string>9901</string>
+    <string>--cwd</string><string>@@REPO_DIR@@</string>
+    <string>--add-dir</string><string>@@REVIEW_FIXTURE@@</string>
+    <string>--token-file</string>
+    <string>@@TOKEN_FILE@@</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@@REPO_DIR@@</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@@PATH@@</string>
+    <key>NO_PROXY</key>
+    <string>127.0.0.1,localhost</string>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>@@LOG_DIR@@/superagent-role-bridge.log</string>
+  <key>StandardErrorPath</key>
+  <string>@@LOG_DIR@@/superagent-role-bridge.err.log</string>
+</dict>
+</plist>

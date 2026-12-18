@@ -1,0 +1,20 @@
+backend/.venv/
+**/__pycache__/
+backend/.pytest_cache/
+**/.pytest_cache/
+**/.ruff_cache/
+frontend/node_modules/
+frontend/dist/
+*.db
+*.db-wal
+*.db-shm
+artifacts/
+.DS_Store
+
+# 安装脚本渲染出的 launchd plist（含本机绝对路径，不进仓库）
+deploy/*.plist
+# 顶层 Vite 缓存
+node_modules/
+.superpowers/
+# 个人会话计划/规格（含机器与个人路径），不进公开仓库；存档在仓库外
+docs/superpowers/

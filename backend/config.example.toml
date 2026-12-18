@@ -1,0 +1,424 @@
+# superagent 配置样例：完整组织（老板 → CEO → 部门 → 项目 → 执行 Agent 池）。
+#
+# 首次运行时 `python -m app.install prepare`（或直接启动后端）会把它复制到
+# ~/.config/superagent/config.toml，生成 api_token，并把 [secrets].bridge_token
+# 填成与 <data_dir>/bridge-token 相同的值（两个 A2A 桥读的正是那个文件）。
+# 请不要把真实 token 提交进仓库。
+#
+# 组织共 19 个节点 / 23 条边：
+#   决策层   boss
+#   职能层   hermes（CEO；默认指向外部 Hermes 9900，也可是任何 A2A 智能体）
+#   部门层   admin（项目标题）、strategy（战略咨询部）、qa（质量保障部）、
+#            risk（危险评定部，同时是 L2 权限批复入口）
+#   岗位层   lead-a/b/c（项目负责人）、consultant-a/b/c（咨询官）、
+#            verifier-a/b/c（核验员）
+#   应用池   dsh / codex / opencode（执行 Agent 跑在这三个 CLI 上；不在组织图里）
+#
+# 角色桥（9901）与执行者桥（9902）的端点全部是 127.0.0.1；所有指向桥的
+# agent 使用 auth_type = "bearer" + auth_ref = "bridge_token"。
+
+[server]
+host = "127.0.0.1"
+port = 7801
+api_token = ""
+
+[storage]
+data_dir = "~/Library/Application Support/Superagent"
+# v9 项目物理隔离：任务行按项目写进 data_dir/shards/<lead>.db，
+# 指挥台对所有库只读汇总。默认关闭，全部任务留在 app.db。
+# task_shards = true
+
+[permissions]
+# 权限卡时限（秒）；0 表示不设时限。
+deadline_seconds = 180
+
+[secrets]
+# bridge_token 由 `python -m app.install prepare` 生成并回填，不要手工填。
+bridge_token = ""
+
+# ── 决策层 ─────────────────────────────────────────────────────────────
+[[agents]]
+id = "boss"
+name = "老板"
+kind = "human"
+protocol = "none"
+auth_type = "none"
+
+# ── 职能层：CEO ────────────────────────────────────────────────────────
+# endpoint 默认是外部 Hermes（A2A 9900）。若这台机器没有 Hermes，把 endpoint
+# 换成角色桥的某个 slug（例如 "http://127.0.0.1:9901/claude"），CEO 就由
+# 角色桥拉起的 Claude Code 扮演。
+[[agents]]
+id = "hermes"
+name = "CEO · Hermes"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9900"
+auth_type = "none"
+parent_id = "boss"
+timeout_seconds = 300
+bindable = true
+
+# ── 部门层 ─────────────────────────────────────────────────────────────
+# 部门也是 kind='agent' 的职位，但 chattable = false：左侧栏只把它渲染成标题，
+# /api/positions 不返回它。判「部门」看这个键，不看「有没有子职位」。
+[[agents]]
+id = "admin"
+name = "项目"
+kind = "agent"
+protocol = "none"
+auth_type = "none"
+parent_id = "hermes"
+chattable = false
+
+[[agents]]
+id = "strategy"
+name = "战略咨询部"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/strategy"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "hermes"
+timeout_seconds = 900
+default_agent = "claude"
+chattable = false
+
+[[agents]]
+id = "qa"
+name = "质量保障部"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/qa"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "hermes"
+timeout_seconds = 900
+default_agent = "claude"
+chattable = false
+
+# 危险评定部 = L2 权限批复入口。entry 目前只接受 "approvals"。
+[[agents]]
+id = "risk"
+name = "危险评定部"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/risk"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "hermes"
+timeout_seconds = 900
+default_agent = "claude"
+chattable = false
+entry = "approvals"
+
+# ── 岗位层：项目负责人 ─────────────────────────────────────────────────
+# 每个 lead-N 在 seed 时生成对应项目 project-N。
+[[agents]]
+id = "lead-a"
+name = "项目负责人 A"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/lead-a"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "admin"
+timeout_seconds = 900
+default_agent = "claude"
+
+[[agents]]
+id = "lead-b"
+name = "项目负责人 B"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/lead-b"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "admin"
+timeout_seconds = 900
+default_agent = "claude"
+
+[[agents]]
+id = "lead-c"
+name = "项目负责人 C"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/lead-c"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "admin"
+timeout_seconds = 900
+default_agent = "claude"
+
+# ── 岗位层：对话岗位（只用于对话，不接受派发） ────────────────────────
+[[agents]]
+id = "consultant-a"
+name = "咨询官 · 项目 A"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/consultant-a"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "strategy"
+timeout_seconds = 900
+dispatchable = false
+default_agent = "claude"
+
+[[agents]]
+id = "consultant-b"
+name = "咨询官 · 项目 B"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/consultant-b"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "strategy"
+timeout_seconds = 900
+dispatchable = false
+default_agent = "claude"
+
+[[agents]]
+id = "consultant-c"
+name = "咨询官 · 项目 C"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/consultant-c"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "strategy"
+timeout_seconds = 900
+dispatchable = false
+default_agent = "claude"
+
+[[agents]]
+id = "verifier-a"
+name = "核验员 · 项目 A"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/verifier-a"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "qa"
+timeout_seconds = 900
+dispatchable = false
+default_agent = "claude"
+
+[[agents]]
+id = "verifier-b"
+name = "核验员 · 项目 B"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/verifier-b"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "qa"
+timeout_seconds = 900
+dispatchable = false
+default_agent = "claude"
+
+[[agents]]
+id = "verifier-c"
+name = "核验员 · 项目 C"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/verifier-c"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "qa"
+timeout_seconds = 900
+dispatchable = false
+default_agent = "claude"
+
+# ── 不进组织图的真实智能体（position = false） ─────────────────────────
+# 通用 Claude Code 对话角色：职位对话默认绑定它。
+[[agents]]
+id = "claude"
+name = "Claude Code"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9901/claude"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+timeout_seconds = 900
+position = false
+bindable = true
+
+# ── 执行 Agent 应用池：CLI 执行器（执行者桥 9902） ─────────────────────
+# 缺哪个 CLI 就从这里删掉对应节点；桥只服务它实际有的 agent。
+[[agents]]
+id = "dsh"
+name = "DeepSeek Harness"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9902/dsh"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "lead-a"
+timeout_seconds = 1200
+position = false
+bindable = true
+
+[[agents]]
+id = "codex"
+name = "Codex"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9902/codex"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "lead-b"
+timeout_seconds = 1200
+position = false
+bindable = true
+
+[[agents]]
+id = "opencode"
+name = "OpenCode"
+kind = "agent"
+protocol = "a2a"
+endpoint = "http://127.0.0.1:9902/opencode"
+auth_type = "bearer"
+auth_ref = "bridge_token"
+parent_id = "lead-c"
+timeout_seconds = 1200
+position = false
+bindable = true
+
+# ── 组织边 ─────────────────────────────────────────────────────────────
+[[edges]]
+from = "boss"
+to = "hermes"
+label = "发任务 ⇅ 请批"
+variant = "emphasis"
+
+[[edges]]
+from = "hermes"
+to = "admin"
+label = "管理 ⇅ 上报"
+variant = "emphasis"
+
+[[edges]]
+from = "hermes"
+to = "strategy"
+label = "管理 ⇅ 咨询"
+variant = "emphasis"
+
+[[edges]]
+from = "hermes"
+to = "qa"
+label = "定验收标准 ⇅ 上报"
+variant = "emphasis"
+
+[[edges]]
+from = "hermes"
+to = "risk"
+label = "制定规则 ⇅ 上报"
+variant = "emphasis"
+
+[[edges]]
+from = "hermes"
+to = "lead-a"
+label = "下发 ⇅ 上交权限"
+variant = "emphasis"
+
+[[edges]]
+from = "hermes"
+to = "lead-b"
+label = "下发 ⇅ 上交权限"
+variant = "emphasis"
+
+[[edges]]
+from = "hermes"
+to = "lead-c"
+label = "下发 ⇅ 上交权限"
+variant = "emphasis"
+
+[[edges]]
+from = "admin"
+to = "lead-a"
+label = "管理 ⇅ 上报"
+variant = "emphasis"
+
+[[edges]]
+from = "admin"
+to = "lead-b"
+label = "管理 ⇅ 上报"
+variant = "emphasis"
+
+[[edges]]
+from = "admin"
+to = "lead-c"
+label = "管理 ⇅ 上报"
+variant = "emphasis"
+
+[[edges]]
+from = "lead-a"
+to = "dsh"
+label = "派子任务 ⇅ 回报"
+variant = "emphasis"
+
+[[edges]]
+from = "lead-b"
+to = "codex"
+label = "派子任务 ⇅ 回报"
+variant = "emphasis"
+
+[[edges]]
+from = "lead-c"
+to = "opencode"
+label = "派子任务 ⇅ 回报"
+variant = "emphasis"
+
+[[edges]]
+from = "lead-a"
+to = "strategy"
+label = "咨询 ⇅ 回报"
+variant = "solid"
+
+[[edges]]
+from = "lead-a"
+to = "risk"
+label = "风险裁定 ⇅ 回报"
+variant = "solid"
+
+[[edges]]
+from = "lead-a"
+to = "qa"
+label = "送审 ⇅ 结论"
+variant = "solid"
+
+[[edges]]
+from = "lead-b"
+to = "strategy"
+label = "咨询 ⇅ 回报"
+variant = "solid"
+
+[[edges]]
+from = "lead-b"
+to = "risk"
+label = "风险裁定 ⇅ 回报"
+variant = "solid"
+
+[[edges]]
+from = "lead-b"
+to = "qa"
+label = "送审 ⇅ 结论"
+variant = "solid"
+
+[[edges]]
+from = "lead-c"
+to = "strategy"
+label = "咨询 ⇅ 回报"
+variant = "solid"
+
+[[edges]]
+from = "lead-c"
+to = "risk"
+label = "风险裁定 ⇅ 回报"
+variant = "solid"
+
+[[edges]]
+from = "lead-c"
+to = "qa"
+label = "送审 ⇅ 结论"
+variant = "solid"
